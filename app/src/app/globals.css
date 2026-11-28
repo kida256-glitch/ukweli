@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-verified: #22c55e;
+  --color-modified: #f59e0b;
+  --color-unknown: #71717a;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  min-height: 100dvh;
+}
+
+/* Wallet adapter button: match the app */
+.wallet-adapter-button-trigger {
+  background-color: #22c55e !important;
+  color: #052e16 !important;
+  border-radius: 0.75rem !important;
+  font-weight: 600 !important;
+}
+.wallet-adapter-button {
+  height: 44px;
+  font-family: inherit !important;
+}
