@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import Link from "next/link";
 import { useConnection } from "@solana/wallet-adapter-react";
-import { QRCodeSVG } from "qrcode.react";
-import { Card, ErrorBox, KV, Spinner, formatTime, shortAddr } from "@/components/ui";
+import { BadgeCheck, ScanSearch, Share2 } from "lucide-react";
+import { ErrorBox, HashChip, PageShell, Spinner } from "@/components/ui";
+import { ShimmerButton, ShimmerLink } from "@/components/fx";
 import { VerdictBanner } from "@/components/Verdict";
+import { Certificate } from "@/components/Certificate";
 import { hexToBytes, isSha256Hex } from "@/lib/hash";
 import { fetchProofBySha, type ProofView } from "@/lib/program";
-import { SITE_URL, explorerAddress, explorerTx } from "@/lib/config";
+import { SITE_URL } from "@/lib/config";
 import { supabaseAnon, type ProofRow } from "@/lib/supabase";
 
 export default function ProofPage() {
@@ -21,6 +22,7 @@ export default function ProofPage() {
   const [proof, setProof] = useState<ProofView | null>(null);
   const [row, setRow] = useState<ProofRow | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!isSha256Hex(sha)) {
@@ -53,83 +55,62 @@ export default function ProofPage() {
 
   const url = typeof window !== "undefined" ? `${SITE_URL || window.location.origin}/proof/${sha}` : "";
 
-  return (
-    <div className="flex flex-col gap-5 pt-6">
-      <h1 className="text-2xl font-bold">Proof of origin</h1>
+  async function share() {
+    if (navigator.share) {
+      await navigator.share({ title: "Ukweli proof of origin", url }).catch(() => {});
+    } else {
+      await navigator.clipboard?.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  }
 
-      {loading && <Spinner label="Reading proof from Solana…" />}
+  return (
+    <PageShell>
+      {loading && (
+        <div className="grid min-h-[40vh] place-items-center">
+          <Spinner label="Reading proof from Solana…" />
+        </div>
+      )}
       {error && <ErrorBox message={error} />}
 
       {!loading && !error && !proof && (
-        <VerdictBanner kind="unknown">
-          <p className="font-mono text-xs break-all text-zinc-400">{sha}</p>
-        </VerdictBanner>
+        <>
+          <VerdictBanner kind="unknown">
+            <p className="text-sm text-zinc-400">No proof exists on-chain for this fingerprint.</p>
+          </VerdictBanner>
+          <HashChip label="SHA-256" value={sha} />
+        </>
       )}
 
       {proof && (
         <>
-          <VerdictBanner kind="verified">
-            <p className="text-sm text-zinc-300">
-              Read directly from Solana devnet. To check a file against this proof, open{" "}
-              <Link href="/verify" className="underline">
-                Verify
-              </Link>{" "}
-              and choose it.
-            </p>
-          </VerdictBanner>
-
-          {row?.thumbnail_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={row.thumbnail_url} alt="Sealed photo thumbnail" className="w-full rounded-2xl bg-zinc-900 object-contain" />
-          )}
-
-          <Card>
-            <dl className="divide-y divide-zinc-800">
-              <KV
-                k="Sealed by"
-                v={
-                  <a className="underline" href={explorerAddress(proof.owner)} target="_blank" rel="noreferrer">
-                    {shortAddr(proof.owner, 6)}
-                  </a>
-                }
-                mono
-              />
-              <KV k="Sealed at" v={formatTime(proof.timestamp)} />
-              {proof.caption && <KV k="Caption" v={proof.caption} />}
-              <KV k="Slot" v={proof.slot.toLocaleString()} />
-              <KV k="SHA-256" v={proof.sha256} mono />
-              <KV k="Perceptual hash" v={proof.phash} mono />
-              <KV
-                k="Proof account"
-                v={
-                  <a className="underline" href={explorerAddress(proof.pda)} target="_blank" rel="noreferrer">
-                    {shortAddr(proof.pda, 6)}
-                  </a>
-                }
-                mono
-              />
-              {row?.tx_signature && (
-                <KV
-                  k="Transaction"
-                  v={
-                    <a className="underline" href={explorerTx(row.tx_signature)} target="_blank" rel="noreferrer">
-                      {shortAddr(row.tx_signature, 6)}
-                    </a>
-                  }
-                  mono
-                />
-              )}
-            </dl>
-          </Card>
-
-          {url && (
-            <div className="flex flex-col items-center gap-2 rounded-2xl bg-white p-5">
-              <QRCodeSVG value={url} size={200} />
-              <span className="text-xs text-zinc-700">Share this proof</span>
+          <div className="flex items-center gap-3">
+            <BadgeCheck className="h-7 w-7 text-verified" />
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight">Verified original</h1>
+              <p className="text-sm text-zinc-400">Read live from Solana devnet: not from our servers.</p>
             </div>
-          )}
+          </div>
+
+          <Certificate proof={proof} imageUrl={row?.thumbnail_url} txSignature={row?.tx_signature} shareUrl={url} />
+
+          <div className="grid gap-3">
+            <HashChip label="SHA-256 · exact fingerprint" value={proof.sha256} />
+            <HashChip label="dHash · perceptual fingerprint" value={proof.phash} />
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <ShimmerLink href="/verify" size="md">
+              <ScanSearch className="h-4 w-4" /> Check a file against it
+            </ShimmerLink>
+            <ShimmerButton variant="ghost" size="md" onClick={share}>
+              <Share2 className="h-4 w-4" /> {copied ? "Link copied" : "Share proof"}
+            </ShimmerButton>
+          </div>
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
+

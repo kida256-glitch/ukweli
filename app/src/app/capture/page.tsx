@@ -4,13 +4,29 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAnchorWallet, useConnection } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
-import { QRCodeSVG } from "qrcode.react";
-import { Card, ErrorBox, ImagePicker, KV, Spinner, WalletButton, formatTime, shortAddr } from "@/components/ui";
+import { motion } from "motion/react";
+import { Camera, Droplets, PenLine, RotateCcw, Share2, Wallet } from "lucide-react";
+import {
+  Card,
+  DropZone,
+  ErrorBox,
+  HashChip,
+  PageShell,
+  PageTitle,
+  ScanPreview,
+  StepList,
+  Stepper,
+  WalletButton,
+  formatTime,
+  shortAddr,
+} from "@/components/ui";
+import { ShimmerButton, ShimmerLink, Burst } from "@/components/fx";
 import { VerdictBanner } from "@/components/Verdict";
+import { Certificate } from "@/components/Certificate";
 import { fingerprint, type Fingerprint } from "@/lib/fingerprint";
 import { makeThumbnail } from "@/lib/hash";
 import { fetchProofBySha, registerProof, type ProofView } from "@/lib/program";
-import { MAX_CAPTION_BYTES, PROGRAM_NOT_CONFIGURED, SITE_URL, explorerTx } from "@/lib/config";
+import { MAX_CAPTION_BYTES, PROGRAM_NOT_CONFIGURED, SITE_URL } from "@/lib/config";
 
 type Stage = "pick" | "hashing" | "ready" | "sealing" | "indexing" | "done" | "exists";
 
@@ -56,7 +72,7 @@ export default function CapturePage() {
     setPreview(URL.createObjectURL(f));
     setStage("hashing");
     try {
-      const result = await fingerprint(f);
+      const [result] = await Promise.all([fingerprint(f), new Promise((r) => setTimeout(r, 900))]);
       setFp(result);
       const existing = await fetchProofBySha(connection, result.shaBytes).catch(() => null);
       if (existing) {
@@ -68,7 +84,7 @@ export default function CapturePage() {
     } catch (e) {
       console.error(e);
       setError("Could not read this image. Try a JPEG or PNG photo.");
-      setStage("pick");
+      reset(false);
     }
   }
 
@@ -94,158 +110,198 @@ export default function CapturePage() {
     }
   }
 
-  function reset() {
+  function reset(clearError = true) {
     setFile(null);
     setPreview(null);
     setFp(null);
     setCaption("");
     setStage("pick");
-    setError(null);
+    if (clearError) setError(null);
     setIndexWarning(null);
     setSignature(null);
     setProof(null);
   }
 
-  const shareUrl =
-    fp && typeof window !== "undefined" ? `${SITE_URL || window.location.origin}/proof/${fp.shaHex}` : "";
+  const shareUrl = fp && typeof window !== "undefined" ? `${SITE_URL || window.location.origin}/proof/${fp.shaHex}` : "";
+  const stepIndex = !wallet ? 0 : stage === "pick" || stage === "hashing" ? 1 : stage === "done" ? 3 : 2;
+
+  async function share() {
+    if (navigator.share) {
+      await navigator.share({ title: "Ukweli proof of origin", url: shareUrl }).catch(() => {});
+    } else {
+      await navigator.clipboard?.writeText(shareUrl);
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-5 pt-6">
-      <div>
-        <h1 className="text-2xl font-bold">Capture &amp; seal</h1>
-        <p className="text-sm text-zinc-400">
-          Your photo is fingerprinted on this device. Only the fingerprint goes on Solana.
-        </p>
-      </div>
+    <PageShell>
+      <PageTitle
+        icon={<Camera className="h-6 w-6" />}
+        title="Seal a photo"
+        subtitle="Fingerprinted on this device. Only the fingerprint goes on Solana."
+      />
+
+      <Stepper current={stepIndex} steps={["Connect", "Choose", "Seal"]} />
 
       {PROGRAM_NOT_CONFIGURED && (
         <ErrorBox message="NEXT_PUBLIC_PROGRAM_ID is not set yet. Deploy the program and add its ID to .env.local." />
       )}
 
-      <Card className="flex flex-col gap-3">
+      {/* Wallet card */}
+      <Card className="flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="text-sm text-zinc-400">
-            {wallet ? (
-              <>
-                Wallet <span className="font-mono text-zinc-200">{shortAddr(wallet.publicKey.toBase58())}</span>
-                {balance !== null && <> · {balance.toFixed(3)} SOL</>}
-              </>
-            ) : (
-              "Connect a wallet to seal photos"
-            )}
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/5 text-zinc-300">
+              <Wallet className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 text-sm">
+              {wallet ? (
+                <>
+                  <div className="truncate font-mono text-zinc-100">{shortAddr(wallet.publicKey.toBase58(), 5)}</div>
+                  <div className="text-xs text-zinc-500">
+                    {balance !== null ? `${balance.toFixed(3)} SOL · devnet` : "Loading balance…"}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-zinc-100">No wallet connected</div>
+                  <div className="hidden text-xs text-zinc-500 sm:block">Phantom, Solflare or Mobile Wallet Adapter</div>
+                </>
+              )}
+            </div>
           </div>
           <WalletButton />
         </div>
         {wallet && balance !== null && balance < MIN_SOL && (
-          <p className="text-sm text-modified">
-            You need a little devnet SOL (about 0.002) to seal.{" "}
-            <a className="underline" href="https://faucet.solana.com" target="_blank" rel="noreferrer">
-              Get some from the faucet
-            </a>
-            .
-          </p>
+          <a
+            href="https://faucet.solana.com"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-2 rounded-2xl border border-modified/30 bg-modified/10 px-3 py-2 text-sm text-amber-200"
+          >
+            <Droplets className="h-4 w-4" /> You need ~0.002 devnet SOL to seal. Get some from the faucet →
+          </a>
         )}
       </Card>
 
-      {stage === "pick" && <ImagePicker onPick={onPick} />}
+      {stage === "pick" && <DropZone onPick={onPick} />}
 
-      {preview && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="Selected photo" className="max-h-[50vh] w-full rounded-2xl object-contain bg-zinc-900" />
+      {preview && stage !== "done" && (
+        <ScanPreview src={preview} scanning={stage === "hashing" || stage === "sealing" || stage === "indexing"} alt="Selected photo" />
       )}
 
-      {stage === "hashing" && <Spinner label="Fingerprinting on your device…" />}
+      {(stage === "hashing" || stage === "sealing" || stage === "indexing") && (
+        <StepList
+          steps={[
+            { label: "Fingerprinting on your device", state: stage === "hashing" ? "active" : "done" },
+            {
+              label: "Waiting for your wallet signature",
+              state: stage === "sealing" ? "active" : stage === "indexing" ? "done" : "todo",
+            },
+            { label: "Adding to the similarity index", state: stage === "indexing" ? "active" : "todo" },
+          ]}
+        />
+      )}
 
-      {fp && stage !== "pick" && stage !== "hashing" && (
-        <Card>
-          <dl className="divide-y divide-zinc-800">
-            <KV k="SHA-256" v={fp.shaHex} mono />
-            <KV k="Perceptual hash" v={fp.phashHex} mono />
-          </dl>
-        </Card>
+      {fp && (stage === "ready" || stage === "sealing" || stage === "exists") && (
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="grid gap-3">
+          <HashChip label="SHA-256 · exact fingerprint" value={fp.shaHex} />
+          <HashChip label="dHash · perceptual fingerprint" value={fp.phashHex} />
+        </motion.div>
       )}
 
       {stage === "exists" && proof && (
         <VerdictBanner kind="verified">
           <p className="text-sm text-zinc-300">
-            This exact photo was already sealed by{" "}
-            <span className="font-mono">{shortAddr(proof.owner)}</span> on {formatTime(proof.timestamp)}.
+            This exact photo was already sealed by <span className="font-mono">{shortAddr(proof.owner)}</span> on{" "}
+            {formatTime(proof.timestamp)}.
           </p>
-          <div className="mt-3 flex gap-3">
-            <Link href={`/proof/${proof.sha256}`} className="underline">
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <ShimmerLink href={`/proof/${proof.sha256}`} size="md">
               View proof
-            </Link>
-            <button onClick={reset} className="underline">
-              Seal another
-            </button>
+            </ShimmerLink>
+            <ShimmerButton variant="ghost" size="md" onClick={() => reset()}>
+              <RotateCcw className="h-4 w-4" /> Seal another
+            </ShimmerButton>
           </div>
         </VerdictBanner>
       )}
 
       {(stage === "ready" || stage === "sealing") && (
-        <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-sm text-zinc-400">Caption (optional)</span>
-            <input
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              placeholder="e.g. Nairobi CBD, flooding on Moi Ave"
-              className="h-12 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-base outline-none focus:border-verified"
-              disabled={stage === "sealing"}
-            />
-            <span className={`text-xs ${captionBytes > MAX_CAPTION_BYTES ? "text-red-400" : "text-zinc-500"}`}>
-              {captionBytes}/{MAX_CAPTION_BYTES} bytes
-            </span>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm text-zinc-400">Caption (optional, stored on-chain)</span>
+            <div className="relative">
+              <input
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                placeholder="e.g. Nairobi CBD, flooding on Moi Ave"
+                className="h-14 w-full rounded-2xl border border-white/10 bg-zinc-900/70 px-4 pr-20 text-base outline-none transition placeholder:text-zinc-600 focus:border-verified/60 focus:ring-4 focus:ring-verified/10"
+                disabled={stage === "sealing"}
+              />
+              <span
+                className={`absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs ${
+                  captionBytes > MAX_CAPTION_BYTES ? "text-red-400" : "text-zinc-500"
+                }`}
+              >
+                {captionBytes}/{MAX_CAPTION_BYTES}
+              </span>
+            </div>
           </label>
-          <button
+          <ShimmerButton
             onClick={seal}
             disabled={!wallet || stage === "sealing" || captionBytes > MAX_CAPTION_BYTES || PROGRAM_NOT_CONFIGURED}
-            className="h-14 w-full rounded-xl bg-verified text-base font-semibold text-zinc-950 disabled:opacity-50"
+            className="w-full"
           >
-            {stage === "sealing" ? "Waiting for signature…" : wallet ? "Seal on Solana" : "Connect wallet to seal"}
-          </button>
-          <button onClick={reset} disabled={stage === "sealing"} className="h-12 w-full rounded-xl text-zinc-400">
+            <PenLine className="h-5 w-5" />
+            {stage === "sealing" ? "Waiting for signature…" : wallet ? "Seal on Solana" : "Connect a wallet to seal"}
+          </ShimmerButton>
+          <button
+            onClick={() => reset()}
+            disabled={stage === "sealing"}
+            className="h-11 w-full rounded-full text-sm text-zinc-400 transition hover:text-zinc-200"
+          >
             Choose a different photo
           </button>
-        </div>
+        </motion.div>
       )}
 
-      {stage === "indexing" && <Spinner label="Sealed! Adding to the similarity index…" />}
-
       {stage === "done" && proof && fp && (
-        <VerdictBanner kind="verified">
-          <p className="text-sm text-zinc-300">Sealed on Solana devnet at {formatTime(proof.timestamp)}.</p>
-          <div className="mt-4 flex flex-col items-center gap-3 rounded-xl bg-white p-4">
-            <QRCodeSVG value={shareUrl} size={180} />
-            <span className="text-center text-xs text-zinc-700">Scan to check this photo&apos;s proof</span>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="relative flex flex-col gap-4">
+          <Burst />
+          <div className="text-center">
+            <h2 className="text-2xl font-semibold tracking-tight">
+              Sealed. <span className="text-verified">It&apos;s on-chain.</span>
+            </h2>
+            <p className="mt-1 text-sm text-zinc-400">Anyone can now check this photo against the proof below.</p>
           </div>
-          <div className="mt-4 grid gap-2">
-            <Link
-              href={`/proof/${fp.shaHex}`}
-              className="grid h-12 place-items-center rounded-xl bg-verified font-semibold text-zinc-950"
-            >
-              View proof page
-            </Link>
-            {signature && (
-              <a
-                href={explorerTx(signature)}
-                target="_blank"
-                rel="noreferrer"
-                className="grid h-12 place-items-center rounded-xl border border-zinc-700 font-semibold"
-              >
-                View transaction on Explorer
-              </a>
-            )}
-            <button onClick={reset} className="h-12 rounded-xl text-zinc-400">
-              Seal another photo
-            </button>
+          <Certificate proof={proof} imageUrl={preview} txSignature={signature} shareUrl={shareUrl} />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <ShimmerLink href={`/proof/${fp.shaHex}`} size="md">
+              Open proof page
+            </ShimmerLink>
+            <ShimmerButton variant="ghost" size="md" onClick={share}>
+              <Share2 className="h-4 w-4" /> Share link
+            </ShimmerButton>
           </div>
-          {indexWarning && <p className="mt-3 text-xs text-modified">{indexWarning}</p>}
-        </VerdictBanner>
+          <button onClick={() => reset()} className="h-11 text-sm text-zinc-400 hover:text-zinc-200">
+            Seal another photo
+          </button>
+          {indexWarning && <p className="text-xs text-modified">{indexWarning}</p>}
+        </motion.div>
       )}
 
       {error && <ErrorBox message={error} />}
-    </div>
+
+      {stage === "pick" && (
+        <p className="text-center text-xs text-zinc-500">
+          Want to check an image instead?{" "}
+          <Link href="/verify" className="text-zinc-300 underline-offset-4 hover:underline">
+            Verify it
+          </Link>
+        </p>
+      )}
+    </PageShell>
   );
 }
 
