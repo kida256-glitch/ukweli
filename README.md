@@ -17,6 +17,7 @@ Built for the Dev3pack Solana hackathon.
 
 - **Live app:** https://ukweli-indol.vercel.app
 - **Program (devnet):** [`38ktdWmzQPrFeDjQAb4DoT5AHbRHoZsvEuN6deGX4bEL`](https://explorer.solana.com/address/38ktdWmzQPrFeDjQAb4DoT5AHbRHoZsvEuN6deGX4bEL?cluster=devnet)
+- **Source:** https://github.com/kida256-glitch/ukweli
 
 ## How it works
 
@@ -91,7 +92,9 @@ npm run build
 | `SUPABASE_SERVICE_ROLE_KEY` | **Server only**, used by `/api/index` to write rows |
 
 Wallets: Phantom, Solflare and Solana Mobile Wallet Adapter (Android, e.g. Seeker/Saga).
-To test on a phone, deploy to Vercel (root directory `app`), since wallets need HTTPS.
+To test on a phone, use the deployed site (wallets need HTTPS). The Vercel project is connected to this repo
+with root directory `app`: every push to `main` deploys to production, and other branches get preview URLs.
+Set the env vars above in the Vercel project settings.
 
 ## Pages and API
 
