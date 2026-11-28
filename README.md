@@ -15,6 +15,9 @@ a timestamp nobody can change. Later, anyone can check any image and get one of 
 
 Built for the Dev3pack Solana hackathon.
 
+- **Live app:** https://ukweli-indol.vercel.app
+- **Program (devnet):** [`38ktdWmzQPrFeDjQAb4DoT5AHbRHoZsvEuN6deGX4bEL`](https://explorer.solana.com/address/38ktdWmzQPrFeDjQAb4DoT5AHbRHoZsvEuN6deGX4bEL?cluster=devnet)
+
 ## How it works
 
 ```
