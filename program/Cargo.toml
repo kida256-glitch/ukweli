@@ -1,0 +1,21 @@
+[package]
+name = "ukweli"
+version = "0.1.0"
+description = "Ukweli: on-chain proof of origin for photos"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "ukweli"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+
+[dependencies]
+anchor-lang = "0.30.1"
