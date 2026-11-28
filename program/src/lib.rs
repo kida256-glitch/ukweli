@@ -9,7 +9,7 @@
 
 use anchor_lang::prelude::*;
 
-declare_id!("11111111111111111111111111111111");
+declare_id!("38ktdWmzQPrFeDjQAb4DoT5AHbRHoZsvEuN6deGX4bEL");
 
 /// Maximum caption length in bytes (UTF-8).
 pub const MAX_CAPTION_LEN: usize = 64;
