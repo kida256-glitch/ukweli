@@ -32,14 +32,15 @@ Built for the Dev3pack Solana hackathon.
                                          ▼
                               /api/index reads the PDA FROM CHAIN
                               and writes a Supabase index row
-                              (+ optional 400px thumbnail)
+                              (+ 400px preview)        
 ```
 
 - **Solana is the source of truth.** Exact verification reads the PDA straight from chain: no server involved.
 - **Supabase is only an index** for fast perceptual-similarity search and thumbnails. The `/api/index` route never trusts
   the client: it reads owner/phash/caption from the on-chain account and checks the transaction touched that PDA.
   Amber candidates from the index are re-confirmed on-chain before being shown.
-- **Privacy:** the photo never leaves the device (only an optional 400px thumbnail for the index).
+- **Privacy:** the full-size photo never leaves the device. Sealing uploads only a 400px JPEG preview to the public
+  similar-image index; verifying uploads nothing (only the 16-character perceptual hash is sent to search).
 
 ## Repo layout
 

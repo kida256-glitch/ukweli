@@ -19,7 +19,7 @@ const STEPS = [
     n: "01",
     icon: Camera,
     title: "Capture",
-    body: "Take a photo. Your phone computes two fingerprints locally: an exact SHA-256 and a 64-bit perceptual hash. The photo never leaves your device.",
+    body: "Take a photo. Your phone computes two fingerprints locally: an exact SHA-256 and a 64-bit perceptual hash. The full-size photo stays on your phone.",
   },
   {
     n: "02",
@@ -67,7 +67,7 @@ const VERDICTS = [
 ];
 
 const STATS = [
-  { icon: CloudOff, value: "0 bytes", label: "of your photo uploaded to seal it" },
+  { icon: CloudOff, value: "400px", label: "preview is all that leaves your phone" },
   { icon: Fingerprint, value: "2 hashes", label: "exact SHA-256 + 64-bit perceptual" },
   { icon: Timer, value: "1 signature", label: "to seal, verified free forever" },
   { icon: ShieldCheck, value: "Immutable", label: "timestamp stored on Solana" },
@@ -125,7 +125,7 @@ export default function Home() {
 
             <div className="flex animate-fade-up flex-wrap items-center gap-x-5 gap-y-2 text-sm text-zinc-500 [animation-delay:320ms]">
               <span className="inline-flex items-center gap-1.5">
-                <CloudOff className="h-4 w-4" /> No uploads
+                <CloudOff className="h-4 w-4" /> Full photo stays on device
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <PenLine className="h-4 w-4" /> Wallet-signed
@@ -230,7 +230,7 @@ export default function Home() {
             second seal of the same file is impossible.
           </p>
           <p className="text-sm text-zinc-500">
-            Supabase only keeps a searchable index for similar-image lookups, and every row is copied from the chain.
+            The only image data that leaves your phone is a 400px preview for the similar-image index. Every index row is copied from the chain.
           </p>
         </Reveal>
         <Reveal delay={0.1}>

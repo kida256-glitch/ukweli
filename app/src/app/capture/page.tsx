@@ -280,6 +280,10 @@ export default function CapturePage() {
                   ? "Seal as verified edit"
                   : "Seal on Solana"}
           </ShimmerButton>
+          <p className="text-center text-xs text-zinc-500">
+            Sealing also shares a 400px preview with the public similar-image index. The full-size photo stays on your
+            device.
+          </p>
           <button
             onClick={() => reset()}
             disabled={stage === "sealing"}
