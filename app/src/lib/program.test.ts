@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BN } from "@coral-xyz/anchor";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { getConnection, getProgram, toProofView } from "./program";
-import { derivePda, sha256 } from "./hash";
+import { deriveEditPda, derivePda, sha256 } from "./hash";
 import { PROGRAM_ID } from "./config";
 
 describe("IDL matches the Rust program layout", () => {
@@ -56,5 +56,63 @@ describe("IDL matches the Rust program layout", () => {
     expect(view.slot).toBe(123456);
     expect(view.caption).toBe("Nairobi");
     expect(acc.bump).toBe(254);
+  });
+});
+
+describe("verified edits: IDL matches the Rust layout", () => {
+  it("encodes register_edit as disc | sha256 | phash | caption | parent_sha256 with 5 accounts", async () => {
+    const program = getProgram(getConnection());
+    const edit = (await sha256(new TextEncoder().encode("edited"))).bytes;
+    const parentSha = (await sha256(new TextEncoder().encode("original"))).bytes;
+    const owner = Keypair.generate().publicKey;
+    const [proof] = derivePda(edit, PROGRAM_ID);
+    const [editLink] = deriveEditPda(edit, PROGRAM_ID);
+    const [parent] = derivePda(parentSha, PROGRAM_ID);
+
+    const ix = await program.methods
+      .registerEdit(Array.from(edit), new BN("00000000000000ff", 16), "crop", Array.from(parentSha))
+      .accountsPartial({ proof, editLink, parent, owner })
+      .instruction();
+
+    expect(Array.from(ix.data.subarray(0, 8))).toEqual([153, 128, 54, 230, 28, 33, 211, 34]);
+    expect(Array.from(ix.data.subarray(8, 40))).toEqual(Array.from(edit));
+    expect(ix.data.readBigUInt64LE(40)).toBe(0xffn);
+    expect(ix.data.readUInt32LE(48)).toBe(4);
+    expect(ix.data.subarray(52, 56).toString()).toBe("crop");
+    expect(Array.from(ix.data.subarray(56, 88))).toEqual(Array.from(parentSha));
+    expect(ix.data.length).toBe(88);
+
+    expect(ix.keys.map((k) => [k.pubkey.toBase58(), k.isSigner, k.isWritable])).toEqual([
+      [proof.toBase58(), false, true],
+      [editLink.toBase58(), false, true],
+      [parent.toBase58(), false, false],
+      [owner.toBase58(), true, true],
+      ["11111111111111111111111111111111", false, false],
+    ]);
+  });
+
+  it("decodes an EditLink laid out like the Rust struct", async () => {
+    const parent = Keypair.generate().publicKey;
+    const parentSha = (await sha256(new TextEncoder().encode("original"))).bytes;
+    const editSha = (await sha256(new TextEncoder().encode("edited"))).bytes;
+    const buf = Buffer.concat([
+      Buffer.from([41, 71, 223, 8, 106, 137, 178, 98]),
+      parent.toBuffer(),
+      Buffer.from(parentSha),
+      Buffer.from(editSha),
+      Buffer.from([253]),
+    ]);
+    const link = getProgram(getConnection()).coder.accounts.decode("editLink", buf);
+    expect(link.parent.toBase58()).toBe(parent.toBase58());
+    expect(Array.from(link.parentSha256)).toEqual(Array.from(parentSha));
+    expect(Array.from(link.sha256)).toEqual(Array.from(editSha));
+    expect(link.bump).toBe(253);
+    // memcmp offset used by fetchEditsOf
+    expect(buf.subarray(8, 40).equals(parent.toBuffer())).toBe(true);
+  });
+
+  it("edit PDA differs from proof PDA for the same hash", async () => {
+    const h = (await sha256(new TextEncoder().encode("x"))).bytes;
+    expect(deriveEditPda(h, PROGRAM_ID)[0].equals(derivePda(h, PROGRAM_ID)[0])).toBe(false);
   });
 });

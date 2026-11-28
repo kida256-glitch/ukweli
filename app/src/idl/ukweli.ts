@@ -72,6 +72,132 @@ export type Ukweli = {
           "type": "string"
         }
       ]
+    },
+    {
+      "name": "registerEdit",
+      "docs": [
+        "Seal an edited version of a photo the signer already sealed."
+      ],
+      "discriminator": [
+        153,
+        128,
+        54,
+        230,
+        28,
+        33,
+        211,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "proof",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  111,
+                  102
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "sha256"
+              }
+            ]
+          }
+        },
+        {
+          "name": "editLink",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  100,
+                  105,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "sha256"
+              }
+            ]
+          }
+        },
+        {
+          "name": "parent",
+          "docs": [
+            "The original (or earlier edit) this photo was derived from.",
+            "Must have been sealed by the same wallet."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  111,
+                  102
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "parentSha256"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "parent"
+          ]
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "sha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        },
+        {
+          "name": "phash",
+          "type": "u64"
+        },
+        {
+          "name": "caption",
+          "type": "string"
+        },
+        {
+          "name": "parentSha256",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
     }
   ],
   "accounts": [
@@ -86,6 +212,19 @@ export type Ukweli = {
         128,
         63,
         82
+      ]
+    },
+    {
+      "name": "editLink",
+      "discriminator": [
+        41,
+        71,
+        223,
+        8,
+        106,
+        137,
+        178,
+        98
       ]
     }
   ],
@@ -102,6 +241,19 @@ export type Ukweli = {
         95,
         246
       ]
+    },
+    {
+      "name": "editRegistered",
+      "discriminator": [
+        8,
+        60,
+        245,
+        219,
+        90,
+        32,
+        14,
+        178
+      ]
     }
   ],
   "errors": [
@@ -109,6 +261,16 @@ export type Ukweli = {
       "code": 6000,
       "name": "captionTooLong",
       "msg": "Caption must be at most 64 bytes"
+    },
+    {
+      "code": 6001,
+      "name": "notParentOwner",
+      "msg": "Only the wallet that sealed the original can seal an edit of it"
+    },
+    {
+      "code": 6002,
+      "name": "editOfItself",
+      "msg": "An edit must differ from its parent"
     }
   ],
   "types": [
@@ -186,6 +348,85 @@ export type Ukweli = {
           {
             "name": "slot",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "editLink",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "parent",
+            "docs": [
+              "Parent Proof PDA."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "parentSha256",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "sha256",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "editRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "proof",
+            "type": "pubkey"
+          },
+          {
+            "name": "parent",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "sha256",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "parentSha256",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "timestamp",
+            "type": "i64"
           }
         ]
       }

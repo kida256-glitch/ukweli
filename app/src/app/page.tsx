@@ -44,6 +44,13 @@ const VERDICTS = [
     ring: "text-verified",
   },
   {
+    kind: "edit" as const,
+    color: "45 212 191",
+    title: "Verified edit",
+    body: "Cropped or retouched by the photographer who sealed the original, and linked to it on-chain. Honest edits keep their proof.",
+    ring: "text-teal-300",
+  },
+  {
     kind: "modified" as const,
     color: "245 158 11",
     title: "Modified copy",
@@ -183,13 +190,13 @@ export default function Home() {
       <section className="mx-auto w-full max-w-6xl px-5">
         <Reveal className="mb-10 flex flex-col items-start gap-3">
           <Eyebrow>
-            <ShieldCheck className="h-3.5 w-3.5 text-verified" /> Three possible verdicts
+            <ShieldCheck className="h-3.5 w-3.5 text-verified" /> Four possible verdicts
           </Eyebrow>
           <h2 className="max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">
             Every image gets a straight answer.
           </h2>
         </Reveal>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {VERDICTS.map((v, i) => (
             <Reveal key={v.kind} delay={i * 0.08}>
               <SpotlightCard color={v.color} className="h-full">

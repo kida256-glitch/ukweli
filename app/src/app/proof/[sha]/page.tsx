@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useConnection } from "@solana/wallet-adapter-react";
-import { BadgeCheck, ScanSearch, Share2 } from "lucide-react";
+import { BadgeCheck, GitBranch, ScanSearch, Share2 } from "lucide-react";
 import { ErrorBox, HashChip, PageShell, Spinner } from "@/components/ui";
 import { ShimmerButton, ShimmerLink } from "@/components/fx";
 import { VerdictBanner } from "@/components/Verdict";
 import { Certificate } from "@/components/Certificate";
 import { hexToBytes, isSha256Hex } from "@/lib/hash";
-import { fetchProofBySha, type ProofView } from "@/lib/program";
+import { fetchEditsOf, fetchLineage, fetchProofBySha, type ProofView } from "@/lib/program";
+import { Lineage } from "@/components/Lineage";
+import { PublicKey } from "@solana/web3.js";
 import { SITE_URL } from "@/lib/config";
 import { supabaseAnon, type ProofRow } from "@/lib/supabase";
 
@@ -23,6 +25,8 @@ export default function ProofPage() {
   const [row, setRow] = useState<ProofRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [chain, setChain] = useState<ProofView[]>([]);
+  const [edits, setEdits] = useState<ProofView[]>([]);
 
   useEffect(() => {
     if (!isSha256Hex(sha)) {
@@ -36,6 +40,15 @@ export default function ProofPage() {
         const p = await fetchProofBySha(connection, hexToBytes(sha));
         if (cancelled) return;
         setProof(p);
+        if (p) {
+          // Provenance, read from chain (best effort: the proof itself is already verified).
+          fetchLineage(connection, p)
+            .then((c) => !cancelled && setChain(c))
+            .catch(() => {});
+          fetchEditsOf(connection, new PublicKey(p.pda))
+            .then((e) => !cancelled && setEdits(e))
+            .catch(() => {});
+        }
         const db = supabaseAnon();
         if (db && p) {
           const { data } = await db.from("proofs").select("*").eq("sha256", sha).maybeSingle();
@@ -53,6 +66,7 @@ export default function ProofPage() {
     };
   }, [sha, connection]);
 
+  const isEdit = chain.length > 1;
   const url = typeof window !== "undefined" ? `${SITE_URL || window.location.origin}/proof/${sha}` : "";
 
   async function share() {
@@ -86,14 +100,30 @@ export default function ProofPage() {
       {proof && (
         <>
           <div className="flex items-center gap-3">
-            <BadgeCheck className="h-7 w-7 text-verified" />
+            {isEdit ? <GitBranch className="h-7 w-7 text-teal-300" /> : <BadgeCheck className="h-7 w-7 text-verified" />}
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">Verified original</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">{isEdit ? "Verified edit" : "Verified original"}</h1>
               <p className="text-sm text-zinc-400">Read live from Solana devnet: not from our servers.</p>
             </div>
           </div>
 
-          <Certificate proof={proof} imageUrl={row?.thumbnail_url} txSignature={row?.tx_signature} shareUrl={url} />
+          <Certificate
+            proof={proof}
+            imageUrl={row?.thumbnail_url}
+            txSignature={row?.tx_signature}
+            shareUrl={url}
+            editOf={isEdit ? { sha256: chain[1].sha256, caption: chain[1].caption } : undefined}
+          />
+
+          {isEdit && <Lineage chain={chain} currentSha={proof.sha256} />}
+
+          {edits.length > 0 && (
+            <Lineage
+              chain={[...edits].reverse().concat(proof)}
+              currentSha={proof.sha256}
+              title={`Verified edits of this photo (${edits.length})`}
+            />
+          )}
 
           <div className="grid gap-3">
             <HashChip label="SHA-256 · exact fingerprint" value={proof.sha256} />

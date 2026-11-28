@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAnchorWallet, useConnection } from "@solana/wallet-adapter-react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { motion } from "motion/react";
-import { Camera, Droplets, PenLine, RotateCcw, Share2, Wallet } from "lucide-react";
+import { Camera, Droplets, GitBranch, PenLine, RotateCcw, Share2, Wallet } from "lucide-react";
 import {
   Card,
   DropZone,
@@ -23,9 +23,10 @@ import {
 import { ShimmerButton, ShimmerLink, Burst } from "@/components/fx";
 import { VerdictBanner } from "@/components/Verdict";
 import { Certificate } from "@/components/Certificate";
+import { EditOfPicker, type ParentChoice } from "@/components/EditOfPicker";
 import { fingerprint, type Fingerprint } from "@/lib/fingerprint";
-import { makeThumbnail } from "@/lib/hash";
-import { fetchProofBySha, registerProof, type ProofView } from "@/lib/program";
+import { hexToBytes, makeThumbnail } from "@/lib/hash";
+import { fetchProofBySha, registerEdit, registerProof, type ProofView } from "@/lib/program";
 import { MAX_CAPTION_BYTES, PROGRAM_NOT_CONFIGURED, SITE_URL } from "@/lib/config";
 
 type Stage = "pick" | "hashing" | "ready" | "sealing" | "indexing" | "done" | "exists";
@@ -46,6 +47,8 @@ export default function CapturePage() {
   const [signature, setSignature] = useState<string | null>(null);
   const [proof, setProof] = useState<ProofView | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
+  const [parent, setParent] = useState<ParentChoice | null>(null);
+  const [sealedParent, setSealedParent] = useState<ParentChoice | null>(null);
 
   const captionBytes = new TextEncoder().encode(caption).length;
 
@@ -93,7 +96,10 @@ export default function CapturePage() {
     setError(null);
     setStage("sealing");
     try {
-      const { signature: sig } = await registerProof(connection, wallet, fp.shaBytes, fp.phashHex, caption.trim());
+      const { signature: sig } = parent
+        ? await registerEdit(connection, wallet, fp.shaBytes, fp.phashHex, caption.trim(), hexToBytes(parent.sha256))
+        : await registerProof(connection, wallet, fp.shaBytes, fp.phashHex, caption.trim());
+      setSealedParent(parent);
       setSignature(sig);
       const onChain = await fetchProofBySha(connection, fp.shaBytes);
       setProof(onChain);
@@ -120,6 +126,8 @@ export default function CapturePage() {
     setIndexWarning(null);
     setSignature(null);
     setProof(null);
+    setParent(null);
+    setSealedParent(null);
   }
 
   const shareUrl = fp && typeof window !== "undefined" ? `${SITE_URL || window.location.origin}/proof/${fp.shaHex}` : "";
@@ -229,6 +237,16 @@ export default function CapturePage() {
 
       {(stage === "ready" || stage === "sealing") && (
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-3">
+          {wallet && fp && (
+            <EditOfPicker
+              owner={wallet.publicKey.toBase58()}
+              phashHex={fp.phashHex}
+              shaHex={fp.shaHex}
+              value={parent}
+              onChange={setParent}
+              disabled={stage === "sealing"}
+            />
+          )}
           <label className="flex flex-col gap-1.5">
             <span className="text-sm text-zinc-400">Caption (optional, stored on-chain)</span>
             <div className="relative">
@@ -253,8 +271,14 @@ export default function CapturePage() {
             disabled={!wallet || stage === "sealing" || captionBytes > MAX_CAPTION_BYTES || PROGRAM_NOT_CONFIGURED}
             className="w-full"
           >
-            <PenLine className="h-5 w-5" />
-            {stage === "sealing" ? "Waiting for signature…" : wallet ? "Seal on Solana" : "Connect a wallet to seal"}
+            {parent ? <GitBranch className="h-5 w-5" /> : <PenLine className="h-5 w-5" />}
+            {stage === "sealing"
+              ? "Waiting for signature…"
+              : !wallet
+                ? "Connect a wallet to seal"
+                : parent
+                  ? "Seal as verified edit"
+                  : "Seal on Solana"}
           </ShimmerButton>
           <button
             onClick={() => reset()}
@@ -271,11 +295,29 @@ export default function CapturePage() {
           <Burst />
           <div className="text-center">
             <h2 className="text-2xl font-semibold tracking-tight">
-              Sealed. <span className="text-verified">It&apos;s on-chain.</span>
+              {sealedParent ? (
+                <>
+                  Edit sealed. <span className="text-teal-300">Linked to your original.</span>
+                </>
+              ) : (
+                <>
+                  Sealed. <span className="text-verified">It&apos;s on-chain.</span>
+                </>
+              )}
             </h2>
-            <p className="mt-1 text-sm text-zinc-400">Anyone can now check this photo against the proof below.</p>
+            <p className="mt-1 text-sm text-zinc-400">
+              {sealedParent
+                ? `This version now verifies as a verified edit of “${sealedParent.caption || "your original"}”.`
+                : "Anyone can now check this photo against the proof below."}
+            </p>
           </div>
-          <Certificate proof={proof} imageUrl={preview} txSignature={signature} shareUrl={shareUrl} />
+          <Certificate
+            proof={proof}
+            imageUrl={preview}
+            txSignature={signature}
+            shareUrl={shareUrl}
+            editOf={sealedParent ?? undefined}
+          />
           <div className="grid gap-2 sm:grid-cols-2">
             <ShimmerLink href={`/proof/${fp.shaHex}`} size="md">
               Open proof page
@@ -331,6 +373,8 @@ function friendlyError(e: unknown): string {
   if (/User rejected|rejected the request|declined/i.test(msg)) return "You cancelled the signature.";
   if (/already in use/i.test(msg)) return "This exact photo has already been sealed.";
   if (/CaptionTooLong/i.test(msg)) return "Caption is too long (max 64 bytes).";
+  if (/NotParentOwner/i.test(msg)) return "Only the wallet that sealed the original can seal an edit of it.";
+  if (/EditOfItself/i.test(msg)) return "An edit has to be a different file from the original.";
   if (/insufficient|0x1\b|debit an account/i.test(msg)) return "Not enough devnet SOL. Use the faucet and try again.";
   return `Sealing failed: ${msg}`;
 }

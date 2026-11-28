@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, GitBranch } from "lucide-react";
 import { KV, formatTime, shortAddr } from "@/components/ui";
 import { Logo } from "@/components/Logo";
 import type { ProofView } from "@/lib/program";
@@ -23,11 +24,14 @@ export function Certificate({
   imageUrl,
   txSignature,
   shareUrl,
+  editOf,
 }: {
   proof: ProofView;
   imageUrl?: string | null;
   txSignature?: string | null;
   shareUrl?: string;
+  /** Set when this proof is a verified edit of another sealed photo. */
+  editOf?: { sha256: string; caption: string | null };
 }) {
   return (
     <div className="relative overflow-hidden rounded-[2rem] border border-emerald-400/25 bg-zinc-950/80 shadow-[0_0_80px_-30px_rgba(34,197,94,0.7)]">
@@ -48,7 +52,7 @@ export function Certificate({
           <Logo className="h-8 w-8" />
           <div>
             <div className="text-[11px] font-medium uppercase tracking-[0.2em] text-zinc-500">Ukweli</div>
-            <div className="text-sm font-semibold">Certificate of origin</div>
+            <div className="text-sm font-semibold">{editOf ? "Certificate of verified edit" : "Certificate of origin"}</div>
           </div>
         </div>
         <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-emerald-300">
@@ -69,6 +73,16 @@ export function Certificate({
       <div className="relative grid gap-5 p-5 sm:grid-cols-[1fr_auto]">
         <dl className="divide-y divide-white/5">
           {proof.caption && <KV k="Caption" v={<span className="font-medium">{proof.caption}</span>} />}
+          {editOf && (
+            <KV
+              k="Edit of"
+              v={
+                <Link href={`/proof/${editOf.sha256}`} className="inline-flex items-center gap-1 text-teal-300 hover:text-teal-200">
+                  <GitBranch className="h-3.5 w-3.5" /> {editOf.caption || "Original photo"}
+                </Link>
+              }
+            />
+          )}
           <KV k="Sealed by" v={<ExtLink href={explorerAddress(proof.owner)}>{shortAddr(proof.owner, 6)}</ExtLink>} mono />
           <KV k="Sealed at" v={formatTime(proof.timestamp)} />
           <KV k="Slot" v={proof.slot.toLocaleString()} mono />

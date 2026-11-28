@@ -22,12 +22,14 @@ import { ShimmerButton } from "@/components/fx";
 import { VerdictBanner } from "@/components/Verdict";
 import { fingerprint, type Fingerprint } from "@/lib/fingerprint";
 import { hexToBytes } from "@/lib/hash";
-import { fetchProofBySha, type ProofView } from "@/lib/program";
+import { fetchLineage, fetchProofBySha, type ProofView } from "@/lib/program";
+import { Lineage } from "@/components/Lineage";
 import { explorerAddress } from "@/lib/config";
 import type { ProofRow } from "@/lib/supabase";
 
 type Result =
   | { kind: "verified"; proof: ProofView }
+  | { kind: "edit"; proof: ProofView; chain: ProofView[] }
   | { kind: "modified"; proof: ProofView; match: ProofRow & { distance: number } }
   | { kind: "unknown" };
 
@@ -56,7 +58,8 @@ export default function VerifyPage() {
       setPhase("exact");
       const exact = await fetchProofBySha(connection, f.shaBytes);
       if (exact) {
-        setResult({ kind: "verified", proof: exact });
+        const chain = await fetchLineage(connection, exact).catch(() => [exact]);
+        setResult(chain.length > 1 ? { kind: "edit", proof: exact, chain } : { kind: "verified", proof: exact });
         return;
       }
 
@@ -91,7 +94,7 @@ export default function VerifyPage() {
   const order: Phase[] = ["hash", "exact", "similar", "done"];
   const stateOf = (p: Phase): StepState => {
     if (phase === "done") {
-      if (p === "similar" && result?.kind === "verified") return "todo";
+      if (p === "similar" && (result?.kind === "verified" || result?.kind === "edit")) return "todo";
       return "done";
     }
     const cur = order.indexOf(phase);
@@ -127,6 +130,15 @@ export default function VerifyPage() {
       {result?.kind === "verified" && (
         <VerdictBanner kind="verified">
           <ProofDetails proof={result.proof} />
+        </VerdictBanner>
+      )}
+
+      {result?.kind === "edit" && (
+        <VerdictBanner kind="edit">
+          <div className="grid gap-3">
+            <Lineage chain={result.chain} currentSha={result.proof.sha256} />
+            <ProofDetails proof={result.proof} />
+          </div>
         </VerdictBanner>
       )}
 

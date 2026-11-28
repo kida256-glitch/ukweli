@@ -2,10 +2,10 @@
 
 import type { ReactNode } from "react";
 import { motion } from "motion/react";
-import { BadgeCheck, Layers, ShieldQuestion } from "lucide-react";
+import { BadgeCheck, GitBranch, Layers, ShieldQuestion } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-export type VerdictKind = "verified" | "modified" | "unknown";
+export type VerdictKind = "verified" | "edit" | "modified" | "unknown";
 
 const STYLES: Record<
   VerdictKind,
@@ -18,6 +18,14 @@ const STYLES: Record<
     icon: BadgeCheck,
     title: "Verified original",
     sub: "This exact file was sealed on Solana. Not one byte has changed.",
+  },
+  edit: {
+    rgb: "45 212 191",
+    text: "text-teal-300",
+    border: "border-teal-400/60",
+    icon: GitBranch,
+    title: "Verified edit of a verified original",
+    sub: "Edited and re-sealed by the photographer who sealed the original. Both versions are on-chain.",
   },
   modified: {
     rgb: "245 158 11",

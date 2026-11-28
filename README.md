@@ -5,11 +5,12 @@
 **Don't detect fakes. Prove what's real.** AI can fake any photo, and fake detectors keep losing that race.
 Ukweli works the other way round: it **proves originals**. When a photo is taken, the app fingerprints it
 in the browser, the photographer signs with their Solana wallet, and the fingerprint is stored on Solana with
-a timestamp nobody can change. Later, anyone can check any image and get one of three verdicts:
+a timestamp nobody can change. Later, anyone can check any image and get one of four verdicts:
 
 | Verdict | Meaning |
 |---|---|
 | 🟢 **Verified original** | Byte-for-byte match with a sealed photo. Shows who sealed it and when. |
+| 🩵 **Verified edit of a verified original** | An edited version (crop, resize, retouch) that the *same photographer* sealed and linked to their original on-chain. Shows the full provenance chain. |
 | 🟠 **Modified copy of a verified original** | Perceptually similar to a sealed photo but not identical (recompressed, cropped, filtered, edited). |
 | ⚪ **No proof of origin** | Nothing on-chain matches. Treat with caution. |
 
@@ -53,8 +54,15 @@ supabase/  migration.sql (proofs table, RLS, thumbnails bucket)
 - `Proof` account: `owner`, `sha256 [u8;32]`, `phash u64`, `timestamp i64`, `slot u64`, `caption String (≤64 bytes)`, `bump`.
   Size via `InitSpace`.
 - PDA seeds `[b"proof", sha256]`: one proof per exact image, discoverable by anyone who recomputes the hash.
-- One instruction, `register_proof(sha256, phash, caption)`. Signer pays. `init` makes a second registration of the
-  same hash fail. Emits `ProofRegistered`. Error `CaptionTooLong`.
+- `register_proof(sha256, phash, caption)`: signer pays. `init` makes a second registration of the same hash fail.
+  Emits `ProofRegistered`.
+- **Verified edits:** `register_edit(sha256, phash, caption, parent_sha256)` seals an edited file as a normal `Proof`
+  *and* creates an `EditLink` at `[b"edit", sha256]` → `{ parent, parent_sha256, sha256, bump }`. The parent must be
+  a sealed proof whose `owner` is the signer (`has_one = owner`), so nobody can pass off their doctored copy as an
+  official edit. Edits can be chained (edit of an edit). Clients walk the chain upward via `EditLink.parent_sha256`,
+  and list all edits of a photo with one `getProgramAccounts` + `memcmp` on `EditLink.parent` (offset 8).
+  Emits `EditRegistered`.
+- Errors: `CaptionTooLong`, `NotParentOwner`, `EditOfItself`.
 
 ## Running it
 
@@ -100,10 +108,12 @@ Set the env vars above in the Vercel project settings.
 
 | Route | What it does |
 |---|---|
-| `/` | Landing page, how it works, the three verdicts |
+| `/` | Landing page, how it works, the four verdicts, live feed of recent seals |
 | `/capture` | Connect wallet → take/choose photo → fingerprint locally → caption → **Seal on Solana** → QR + proof link |
 | `/verify` | Choose any image → exact on-chain check → similarity search → verdict |
-| `/proof/[sha256]` | Shareable proof page read directly from chain (+ thumbnail from the index) |
+| `/proof/[sha256]` | Shareable certificate read directly from chain: provenance chain for edits, list of verified edits for originals |
+| `GET /api/mine?owner=` | A wallet's sealed photos (to suggest the parent when sealing an edit) |
+| `GET /api/recent` | Latest sealed photos for the landing-page feed |
 | `POST /api/index` | `{ sha256, txSignature, thumbnail? }` → validates on-chain, then indexes |
 | `GET /api/similar?phash=HEX` | Top 5 indexed proofs with Hamming distance ≤ 12 |
 

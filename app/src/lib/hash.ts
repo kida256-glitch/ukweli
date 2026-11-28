@@ -144,11 +144,19 @@ export function hamming(aHex: string, bHex: string): number {
 // ---------- 4. PDA ----------
 
 export const PROOF_SEED = new TextEncoder().encode("proof");
+export const EDIT_SEED = new TextEncoder().encode("edit");
 
 export function derivePda(sha256Bytes: Uint8Array, programId: PublicKey | string): [PublicKey, number] {
   if (sha256Bytes.length !== 32) throw new Error("sha256 must be 32 bytes");
   const pid = typeof programId === "string" ? new PublicKey(programId) : programId;
   return PublicKey.findProgramAddressSync([PROOF_SEED, sha256Bytes], pid);
+}
+
+/** EditLink PDA for an edited photo: seeds ["edit", sha256 of the edit]. */
+export function deriveEditPda(sha256Bytes: Uint8Array, programId: PublicKey | string): [PublicKey, number] {
+  if (sha256Bytes.length !== 32) throw new Error("sha256 must be 32 bytes");
+  const pid = typeof programId === "string" ? new PublicKey(programId) : programId;
+  return PublicKey.findProgramAddressSync([EDIT_SEED, sha256Bytes], pid);
 }
 
 // ---------- thumbnails (browser only) ----------
